@@ -4,7 +4,15 @@ import '../models/salary_entry.dart';
 import '../services/firebase_service.dart';
 
 class AddEntryScreen extends StatefulWidget {
-  const AddEntryScreen({super.key});
+  const AddEntryScreen({
+    super.key,
+    this.existingEntry,
+    this.onSaved,
+  });
+
+  /// Pass an existing entry to switch the form into update mode.
+  final SalaryEntry? existingEntry;
+  final ValueChanged<SalaryEntry>? onSaved;
 
   @override
   State<AddEntryScreen> createState() => _AddEntryScreenState();
@@ -12,111 +20,205 @@ class AddEntryScreen extends StatefulWidget {
 
 class _AddEntryScreenState extends State<AddEntryScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _monthController = TextEditingController();
-  final _grossController = TextEditingController();
-  final _deductionsController = TextEditingController();
-  final _notesController = TextEditingController();
+  late final TextEditingController _roleController;
+  late final TextEditingController _companyController;
+  late final TextEditingController _minSalaryController;
+  late final TextEditingController _expectedSalaryController;
+  late final TextEditingController _idealSalaryController;
+
   bool _saving = false;
+
+  bool get _isEditing => widget.existingEntry != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final entry = widget.existingEntry;
+    _roleController = TextEditingController(text: entry?.jobRole ?? '');
+    _companyController = TextEditingController(text: entry?.companyName ?? '');
+    _minSalaryController = TextEditingController(
+      text: entry != null ? entry.minSalary.toStringAsFixed(0) : '',
+    );
+    _expectedSalaryController = TextEditingController(
+      text: entry != null ? entry.expectedSalary.toStringAsFixed(0) : '',
+    );
+    _idealSalaryController = TextEditingController(
+      text: entry != null ? entry.idealSalary.toStringAsFixed(0) : '',
+    );
+  }
 
   @override
   void dispose() {
-    _monthController.dispose();
-    _grossController.dispose();
-    _deductionsController.dispose();
-    _notesController.dispose();
+    _roleController.dispose();
+    _companyController.dispose();
+    _minSalaryController.dispose();
+    _expectedSalaryController.dispose();
+    _idealSalaryController.dispose();
     super.dispose();
   }
+
+  double? _parseSalary(String text) =>
+      double.tryParse(text.trim().replaceAll(',', ''));
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    final minVal = _parseSalary(_minSalaryController.text)!;
+    final expectedVal = _parseSalary(_expectedSalaryController.text)!;
+    final idealVal = _parseSalary(_idealSalaryController.text)!;
+
+    if (minVal > expectedVal || expectedVal > idealVal) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please ensure Minimum <= Expected <= Ideal salary.',
+          ),
+        ),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     final entry = SalaryEntry(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      monthLabel: _monthController.text.trim(),
-      grossPay: double.parse(_grossController.text.trim()),
-      deductions: double.tryParse(_deductionsController.text.trim()) ?? 0.0,
-      date: DateTime.now(),
-      notes: _notesController.text.trim(),
+      id: widget.existingEntry?.id ??
+          DateTime.now().millisecondsSinceEpoch.toString(),
+      jobRole: _roleController.text.trim(),
+      companyName: _companyController.text.trim(),
+      minSalary: minVal,
+      expectedSalary: expectedVal,
+      idealSalary: idealVal,
+      updatedAt: DateTime.now(),
     );
 
-    await FirebaseService.instance.addSalaryEntry(entry);
-
-    if (!mounted) return;
-    setState(() => _saving = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          FirebaseService.instance.isInitialized
-              ? 'Saved ${entry.monthLabel} to Firebase.'
-              : 'Validated ${entry.monthLabel} (connect Firebase to sync).',
+    try {
+      await FirebaseService.instance.saveOrUpdateSalaryEntry(entry);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            FirebaseService.instance.isInitialized
+                ? (_isEditing
+                    ? 'Salary details updated in Firebase.'
+                    : 'Salary details saved to Firebase.')
+                : 'Validated ${entry.jobRole} (configure Firebase to sync).',
+          ),
         ),
-      ),
-    );
-    _formKey.currentState?.reset();
-    _monthController.clear();
-    _grossController.clear();
-    _deductionsController.clear();
-    _notesController.clear();
+      );
+      widget.onSaved?.call(entry);
+      if (!_isEditing) {
+        _formKey.currentState?.reset();
+        _roleController.clear();
+        _companyController.clear();
+        _minSalaryController.clear();
+        _expectedSalaryController.clear();
+        _idealSalaryController.clear();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save entry: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Salary Entry')),
+      appBar: AppBar(
+        title: Text(_isEditing ? 'Update Salary Entry' : 'Add Salary Entry'),
+      ),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             TextFormField(
-              controller: _monthController,
+              controller: _roleController,
+              textInputAction: TextInputAction.next,
+              textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(
-                labelText: 'Month / Period',
-                hintText: 'e.g. December 2026',
-                prefixIcon: Icon(Icons.calendar_today_outlined),
+                labelText: 'Job Role',
+                hintText: 'e.g. Senior Flutter Developer',
+                prefixIcon: Icon(Icons.work_outline_rounded),
               ),
               validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Enter a period' : null,
+                  (v == null || v.trim().isEmpty) ? 'Enter a job role' : null,
             ),
             const SizedBox(height: 16),
             TextFormField(
-              controller: _grossController,
+              controller: _companyController,
+              textInputAction: TextInputAction.next,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Company Name',
+                hintText: 'e.g. Acme Corp',
+                prefixIcon: Icon(Icons.business_outlined),
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Enter a company name'
+                  : null,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _minSalaryController,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
-                labelText: 'Gross Pay',
-                hintText: '0.00',
-                prefixIcon: Icon(Icons.payments_outlined),
+                labelText: 'Minimum Salary',
+                hintText: '75000',
+                prefixIcon: Icon(Icons.south_west_rounded),
               ),
               validator: (v) {
-                final value = double.tryParse((v ?? '').trim());
-                if (value == null || value <= 0) {
-                  return 'Enter a valid gross amount';
+                final val = _parseSalary(v ?? '');
+                if (val == null || val <= 0) {
+                  return 'Enter a valid minimum salary';
                 }
                 return null;
               },
             ),
             const SizedBox(height: 16),
             TextFormField(
-              controller: _deductionsController,
+              controller: _expectedSalaryController,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(
-                labelText: 'Deductions',
-                hintText: '0.00',
-                prefixIcon: Icon(Icons.remove_circle_outline),
+                labelText: 'Expected Salary',
+                hintText: '85000',
+                prefixIcon: Icon(Icons.payments_outlined),
               ),
+              validator: (v) {
+                final val = _parseSalary(v ?? '');
+                if (val == null || val <= 0) {
+                  return 'Enter a valid expected salary';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 16),
             TextFormField(
-              controller: _notesController,
-              maxLines: 3,
+              controller: _idealSalaryController,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _save(),
               decoration: const InputDecoration(
-                labelText: 'Notes (optional)',
-                hintText: 'Bonus, overtime, or tax adjustments',
-                alignLabelWithHint: true,
+                labelText: 'Ideal Salary',
+                hintText: '95000',
+                prefixIcon: Icon(Icons.north_east_rounded),
               ),
+              validator: (v) {
+                final val = _parseSalary(v ?? '');
+                if (val == null || val <= 0) {
+                  return 'Enter a valid ideal salary';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
@@ -127,8 +229,16 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'Saving...' : 'Save Entry'),
+                  : Icon(_isEditing ? Icons.update_rounded : Icons.save_outlined),
+              label: Text(
+                _saving
+                    ? 'Saving...'
+                    : (_isEditing ? 'Update Details' : 'Save Details'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),

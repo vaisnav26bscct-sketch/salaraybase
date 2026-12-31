@@ -7,10 +7,42 @@ class SettingsScreen extends StatelessWidget {
     super.key,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
+    this.onLogout,
   });
 
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeModeChanged;
+  final VoidCallback? onLogout;
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text(
+          'You will need to sign in again to access your synced salary data.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldLogout != true) return;
+    await FirebaseService.instance.signOut();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Signed out successfully.')),
+    );
+    onLogout?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,13 +56,15 @@ class SettingsScreen extends StatelessWidget {
           Card(
             child: ListTile(
               leading: Icon(
-                isFirebaseReady ? Icons.cloud_done : Icons.cloud_off_outlined,
+                isFirebaseReady ? Icons.cloud_done : Icons.cloud_outlined,
               ),
-              title: const Text('Firebase Connection'),
+              title: Text(
+                isFirebaseReady ? 'Cloud Sync Active' : 'Local Mode',
+              ),
               subtitle: Text(
                 isFirebaseReady
-                    ? 'Connected and ready to sync'
-                    : 'Not configured — run flutterfire configure',
+                    ? 'Connected to Firebase and syncing'
+                    : 'Running locally on device. Add google-services.json to enable cloud sync.',
               ),
             ),
           ),
@@ -70,6 +104,19 @@ class SettingsScreen extends StatelessWidget {
                     },
                   ),
                 ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () => _confirmLogout(context),
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Log out'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
