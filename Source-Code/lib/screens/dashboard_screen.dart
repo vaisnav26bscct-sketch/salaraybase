@@ -1,41 +1,104 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+
+import '../widgets/section_header.dart';
+import '../widgets/stat_card.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key, required this.onCalculate});
+  const DashboardScreen({
+    super.key,
+    this.onAddEntry,
+    this.onViewPayslips,
+  });
 
-  final VoidCallback onCalculate;
+  final VoidCallback? onAddEntry;
+  final VoidCallback? onViewPayslips;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('SalaryBase'),
+        actions: [
+          IconButton(
+            tooltip: 'Add entry',
+            onPressed: onAddEntry,
+            icon: const Icon(Icons.add_circle_outline),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
         children: [
-          Text('RainWater', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 4),
-          Text('Collection planner', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: colors.onSurfaceVariant)),
-          const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [colors.primary, colors.tertiary]),
-              borderRadius: BorderRadius.circular(24),
+          Card(
+            color: theme.colorScheme.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Current Monthly Net Pay',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '\$0.00',
+                    style: theme.textTheme.displaySmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Add your first payslip to start tracking earnings.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer
+                          .withValues(alpha: 0.8),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('READY TO PLAN?', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                const Text('Estimate your rainwater potential', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: onCalculate,
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: colors.primary),
-                  icon: const Icon(Icons.calculate),
-                  label: const Text('Start calculation'),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: const [
+              Expanded(
+                child: StatCard(
+                  title: 'Gross Pay',
+                  value: '\$0.00',
+                  icon: Icons.account_balance_wallet_outlined,
+                  subtitle: 'This month',
                 ),
-              ],
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: StatCard(
+                  title: 'Deductions',
+                  value: '\$0.00',
+                  icon: Icons.receipt_long_outlined,
+                  subtitle: 'Taxes & benefits',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          SectionHeader(
+            title: 'Recent Activity',
+            actionLabel: 'View all',
+            onAction: onViewPayslips,
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('No salary records yet'),
+              subtitle: const Text('Tap the Add tab to log your first entry.'),
+              onTap: onAddEntry,
             ),
           ),
         ],
